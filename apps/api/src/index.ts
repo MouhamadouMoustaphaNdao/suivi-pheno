@@ -1,3 +1,6 @@
+import fastifyStatic from "@fastify/static";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { z } from "zod";
@@ -7,8 +10,26 @@ import { pool, initDb, insertParcel } from "./db.js";
 import { parseCoords, geojsonToPolygons } from "./geo.js";
 
 const app = Fastify({ logger: true, bodyLimit: 10 * 1024 * 1024 });
+// Protection : mot de passe demandé par le navigateur (HTTP Basic), sauf sur /health
+const appUser = process.env.APP_USER ?? "demo";
+const appPassword = process.env.APP_PASSWORD;
+if (appPassword) {
+  app.addHook("onRequest", async (req, reply) => {
+    if (req.url === "/health") return;
+    const [scheme, b64] = (req.headers.authorization ?? "").split(" ");
+    const decoded = Buffer.from(b64 ?? "", "base64").toString();
+    const i = decoded.indexOf(":");
+    const ok = scheme === "Basic" && i > 0 && decoded.slice(0, i) === appUser && decoded.slice(i + 1) === appPassword;
+    if (!ok) {
+      return reply
+        .header("WWW-Authenticate", 'Basic realm="canneWatch"')
+        .code(401)
+        .send("Authentification requise");
+    }
+  });
+}
 await app.register(cors, {
-  origin: "http://localhost:5173",
+  origin: process.env.CORS_ORIGIN ?? "http://localhost:5173",
   methods: ["GET", "POST", "DELETE"],
 });
 await initDb();
@@ -242,4 +263,8 @@ app.get("/parcels/:id/series", async (req) => {
   return { series: rows };
 });
 
-await app.listen({ port: 3001, host: "0.0.0.0" });
+// Sert le site web compilé (apps/web/dist)
+const here = path.dirname(fileURLToPath(import.meta.url));
+await app.register(fastifyStatic, { root: path.resolve(here, "../../web/dist") });
+
+await app.listen({ port: Number(process.env.PORT ?? 3001), host: "0.0.0.0" });

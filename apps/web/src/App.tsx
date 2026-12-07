@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-const API = "http://localhost:3001";
+// En développement : API locale. En production : même adresse que le site.
+const API = import.meta.env.DEV ? "http://localhost:3001" : "";
 const FILL_OPACITY: any = ["case", ["get", "selected"], 0.3, 0.15];
 
 const fc = (features: any[]) => ({ type: "FeatureCollection", features });
